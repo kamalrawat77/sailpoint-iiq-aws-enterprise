@@ -1,0 +1,10 @@
+environment          = "dev"
+aws_region           = "us-east-2"
+aws_account_id       = "123456789012"
+s3_bucket_name       = "your-iiq-artifacts-bucket"
+my_ip_cidr           = "YOUR.PUBLIC.IP.ADDRESS/32"
+demo_subnet_id       = "subnet-xxxxxxxxxxxxxxxxx"
+demo_sg_id           = "sg-xxxxxxxxxxxxxxxxx"
+demo_ami_id          = "ami-xxxxxxxxxxxxxxxxx"
+demo_instance_type   = "m7i-flex.large"
+enable_enterprise_ha = false

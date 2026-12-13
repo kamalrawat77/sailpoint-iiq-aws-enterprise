@@ -1,0 +1,7 @@
+environment              = "prod"
+aws_region               = "us-east-2"
+aws_account_id           = "987654321098"
+s3_bucket_name           = "your-prod-iiq-artifacts-bucket"
+my_ip_cidr               = "YOUR.CORP.OR.HOME.IP/32"
+enterprise_golden_ami_id = "ami-xxxxxxxxxxxxxxxxx"
+enable_enterprise_ha     = true

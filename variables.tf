@@ -1,29 +1,64 @@
-variable "aws_region" {
-  description = "AWS region"
+variable "environment" {
+  description = "Deployment environment name (dev or prod)"
   type        = string
-  default     = "us-west-2"
+  default     = "dev"
+}
+
+variable "aws_region" {
+  description = "AWS region for deployment"
+  type        = string
+}
+
+variable "aws_account_id" {
+  description = "12-digit AWS Account ID (used for Conjur authn-iam host mapping & IAM ARNs)"
+  type        = string
 }
 
 variable "s3_bucket_name" {
-  description = "Persistent S3 bucket holding identityiq.war and compose files"
+  description = "Private S3 bucket holding base WARs, JDBC drivers, and Conjur policies"
   type        = string
-  default     = "kamal-iiq-artifacts-2026"
 }
 
 variable "my_ip_cidr" {
-  description = "Your laptop public IPv4 in CIDR notation (e.g., 203.0.113.10/32)"
+  description = "Allowed client IPv4 CIDR block"
   type        = string
 }
 
 variable "db_password" {
-  description = "PostgreSQL password stored in AWS Secrets Manager"
+  description = "Bootstrap database password"
   type        = string
   sensitive   = true
   default     = "SailPointIIQ90Lab!"
 }
 
+# --- Dev / Free-Tier Sandbox Parameters (Used when enable_enterprise_ha = false) ---
+variable "demo_subnet_id" {
+  description = "Existing public Subnet ID in Free Tier / Sandbox account"
+  type        = string
+  default     = ""
+}
+
+variable "demo_sg_id" {
+  description = "Existing Security Group ID in Free Tier / Sandbox account"
+  type        = string
+  default     = ""
+}
+
+variable "demo_ami_id" {
+  description = "Ubuntu 24.04 AMI ID for the target region"
+  type        = string
+  default     = ""
+}
+
+variable "demo_instance_type" {
+  description = "Free-tier-eligible EC2 instance type (e.g., m7i-flex.large)"
+  type        = string
+  default     = "m7i-flex.large"
+}
+
+# --- Enterprise Multi-AZ Parameters (Used when enable_enterprise_ha = true) ---
 variable "enable_enterprise_ha" {
-  description = "Toggle between low-cost single-node demo (false) and Multi-AZ enterprise scale-out (true)"
+  description = "Set true for Multi-AZ VPC, ALB, RDS PostgreSQL 17, and UI/Task Auto Scaling"
   type        = bool
   default     = false
 }
@@ -31,5 +66,5 @@ variable "enable_enterprise_ha" {
 variable "enterprise_golden_ami_id" {
   description = "Pre-baked Packer Golden AMI ID for enterprise UI and Task ASGs"
   type        = string
-  default     = "ami-064e9f551eeaee19a"
+  default     = ""
 }

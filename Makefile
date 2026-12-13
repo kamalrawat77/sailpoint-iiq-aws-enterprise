@@ -1,23 +1,30 @@
-.PHONY: demo-up demo-down demo-stop demo-start demo-url prod-validate prod-plan
+ENV ?= dev
+REGION ?= us-east-2
+BUCKET ?= kamal-iiq-artifacts-2026
 
-demo-up:
-	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform apply -var-file="environments/demo.tfvars" -auto-approve
+.PHONY: up down stop start url validate plan build-war
 
-demo-down:
-	export PATH="$$HOME/bin:$$PATH" && terraform destroy -var-file="environments/demo.tfvars" -auto-approve
-	@INSTANCE_IDS=$$(aws ec2 describe-instances --region us-east-2 --filters "Name=tag:Name,Values=iiq-90-demo-server" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query "Reservations[*].Instances[*].InstanceId" --output text); if [ -n "$$INSTANCE_IDS" ]; then aws ec2 terminate-instances --region us-east-2 --instance-ids $$INSTANCE_IDS; fi
+validate:
+	export PATH="$$HOME/bin:$$PATH" && terraform init -backend=false && terraform validate
 
-demo-stop:
-	@INSTANCE_ID=$$(cat .iiq_instance_id); echo "Stopping EC2 instance $$INSTANCE_ID..."; aws ec2 stop-instances --region us-east-2 --instance-ids "$$INSTANCE_ID" --output table
+plan:
+	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform plan -var-file="environments/$(ENV).tfvars"
 
-demo-start:
-	@INSTANCE_ID=$$(cat .iiq_instance_id); echo "Starting EC2 instance $$INSTANCE_ID..."; aws ec2 start-instances --region us-east-2 --instance-ids "$$INSTANCE_ID" --output table && aws ec2 wait instance-running --region us-east-2 --instance-ids "$$INSTANCE_ID" && $(MAKE) demo-url
+up:
+	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform apply -var-file="environments/$(ENV).tfvars" -auto-approve
 
-demo-url:
-	@INSTANCE_ID=$$(cat .iiq_instance_id); PUBLIC_IP=$$(aws ec2 describe-instances --region us-east-2 --instance-ids "$$INSTANCE_ID" --query "Reservations[0].Instances[0].PublicIpAddress" --output text); echo "IdentityIQ 9.0 UI URL: http://$$PUBLIC_IP:8080/identityiq"
+down:
+	export PATH="$$HOME/bin:$$PATH" && terraform destroy -var-file="environments/$(ENV).tfvars" -auto-approve
+	@INSTANCE_IDS=$$(aws ec2 describe-instances --region $(REGION) --filters "Name=tag:Name,Values=iiq-90-$(ENV)-server" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query "Reservations[*].Instances[*].InstanceId" --output text); if [ -n "$$INSTANCE_IDS" ]; then aws ec2 terminate-instances --region $(REGION) --instance-ids $$INSTANCE_IDS; fi
 
-prod-validate:
-	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform validate
+stop:
+	@INSTANCE_ID=$$(cat .iiq_instance_id); echo "Stopping EC2 instance $$INSTANCE_ID..."; aws ec2 stop-instances --region $(REGION) --instance-ids "$$INSTANCE_ID" --output table
 
-prod-plan:
-	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform plan -var-file="environments/enterprise.tfvars"
+start:
+	@INSTANCE_ID=$$(cat .iiq_instance_id); echo "Starting EC2 instance $$INSTANCE_ID..."; aws ec2 start-instances --region $(REGION) --instance-ids "$$INSTANCE_ID" --output table && aws ec2 wait instance-running --region $(REGION) --instance-ids "$$INSTANCE_ID" && $(MAKE) url
+
+url:
+	@INSTANCE_ID=$$(cat .iiq_instance_id); PUBLIC_IP=$$(aws ec2 describe-instances --region $(REGION) --instance-ids "$$INSTANCE_ID" --query "Reservations[0].Instances[0].PublicIpAddress" --output text); echo "IdentityIQ 9.0 ($(ENV)) URL: http://$$PUBLIC_IP:8080/identityiq"
+
+build-war:
+	bash ssb/build.sh $(ENV) $(BUCKET) $(REGION)

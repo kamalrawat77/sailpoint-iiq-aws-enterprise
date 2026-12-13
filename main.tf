@@ -13,21 +13,22 @@ provider "aws" {
 }
 
 locals {
-  subnet_id     = "subnet-0f568fcf7350eeb3f"
-  sg_id         = "sg-0f3ea632ae62ff4f6"
-  ubuntu_ami_id = "ami-064e9f551eeaee19a"
   ec2_principal = join(".", ["ec2", "amazonaws.com"])
+  role_name     = "iiq-90-${var.environment}-ec2-role"
+  profile_name  = "iiq-90-${var.environment}-profile"
+  instance_name = "iiq-90-${var.environment}-server"
 
   rendered_user_data = templatefile("${path.module}/scripts/bootstrap-iiq.sh", {
-    aws_region  = var.aws_region
-    s3_bucket   = var.s3_bucket_name
-    db_password = var.db_password
+    aws_region     = var.aws_region
+    aws_account_id = var.aws_account_id
+    s3_bucket      = var.s3_bucket_name
+    db_password    = var.db_password
   })
 }
 
-# 1. IAM Role & Instance Profile (S3 + Browser Session Manager)
+# 1. IAM Role & Instance Profile (Keyless S3, SSM Session Manager & Conjur authn-iam)
 resource "aws_iam_role" "iiq_ec2_role" {
-  name = "iiq-90-demo-ec2-role"
+  name = local.role_name
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -44,7 +45,7 @@ resource "aws_iam_role_policy_attachment" "ssm_core" {
 }
 
 resource "aws_iam_role_policy" "iiq_app_policy" {
-  name = "iiq-90-s3-policy"
+  name = "iiq-90-${var.environment}-s3-policy"
   role = aws_iam_role.iiq_ec2_role.id
   policy = jsonencode({
     Version = "2012-10-17"
@@ -62,12 +63,16 @@ resource "aws_iam_role_policy" "iiq_app_policy" {
 }
 
 resource "aws_iam_instance_profile" "iiq_profile" {
-  name = "iiq-90-demo-profile"
+  name = local.profile_name
   role = aws_iam_role.iiq_ec2_role.name
 }
 
-# 2. Direct EC2 Launch & Destroy (Bypasses DescribeImages, LaunchTemplates, & CloudFormation)
-resource "terraform_data" "iiq_ec2_instance" {
+# ==============================================================================
+# MODE A: DEV / SANDBOX SINGLE-NODE STACK (enable_enterprise_ha = false)
+# ==============================================================================
+resource "terraform_data" "iiq_demo_instance" {
+  count = var.enable_enterprise_ha ? 0 : 1
+
   depends_on = [
     aws_iam_instance_profile.iiq_profile,
     aws_iam_role_policy_attachment.ssm_core,
@@ -76,11 +81,12 @@ resource "terraform_data" "iiq_ec2_instance" {
 
   input = {
     region        = var.aws_region
-    ami_id        = local.ubuntu_ami_id
-    subnet_id     = local.subnet_id
-    sg_id         = local.sg_id
+    ami_id        = var.demo_ami_id
+    subnet_id     = var.demo_subnet_id
+    sg_id         = var.demo_sg_id
     profile_name  = aws_iam_instance_profile.iiq_profile.name
-    instance_type = "m7i-flex.large"
+    instance_type = var.demo_instance_type
+    instance_name = local.instance_name
   }
 
   provisioner "local-exec" {
@@ -98,14 +104,13 @@ USERDATA
         --associate-public-ip-address \
         --iam-instance-profile Name="${self.input.profile_name}" \
         --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":30,"VolumeType":"gp3"}}]' \
-        --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=iiq-90-demo-server}]' \
+        --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=${self.input.instance_name}}]' \
         --user-data file:///tmp/iiq-userdata.sh \
         --query 'Instances[0].InstanceId' \
         --output text)
 
       echo "$INSTANCE_ID" > "${path.module}/.iiq_instance_id"
       rm -f /tmp/iiq-userdata.sh
-      echo "Launched EC2 Instance: $INSTANCE_ID"
     EOT
   }
 
@@ -116,14 +121,13 @@ USERDATA
         INSTANCE_ID=$(cat "${path.module}/.iiq_instance_id")
         aws ec2 terminate-instances --region "${self.input.region}" --instance-ids "$INSTANCE_ID" || true
         rm -f "${path.module}/.iiq_instance_id"
-        echo "Terminated EC2 Instance: $INSTANCE_ID"
       fi
     EOT
   }
 }
 
 # ==============================================================================
-# ENTERPRISE MULTI-AZ SCALE-OUT BLUEPRINT (Enabled via environments/enterprise.tfvars)
+# MODE B: ENTERPRISE MULTI-AZ SCALE-OUT STACK (enable_enterprise_ha = true)
 # ==============================================================================
 module "enterprise_network" {
   count        = var.enable_enterprise_ha ? 1 : 0
