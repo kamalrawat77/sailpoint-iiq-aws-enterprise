@@ -1,0 +1,31 @@
+- !policy
+  id: conjur/authn-iam/aws-demo
+  body:
+    - !webservice
+
+    - !group clients
+
+    - !permit
+      role: !group clients
+      privilege: [ read, authenticate ]
+      resource: !webservice
+
+- !policy
+  id: iiq
+  body:
+    - !variable db/password
+
+    # Host identity matching AWS Account ID / IAM Role Name
+    - !host
+      id: 835930218752/iiq-90-demo-ec2-role
+      annotations:
+        authn-iam/aws-demo: "true"
+
+    - !grant
+      role: !group /conjur/authn-iam/aws-demo/clients
+      member: !host 835930218752/iiq-90-demo-ec2-role
+
+    - !permit
+      role: !host 835930218752/iiq-90-demo-ec2-role
+      privilege: [ read, execute ]
+      resource: !variable db/password
