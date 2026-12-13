@@ -1,0 +1,3 @@
+aws_region     = "us-east-2"
+my_ip_cidr     = "76.93.178.116/32"
+s3_bucket_name = "kamal-iiq-artifacts-2026"
