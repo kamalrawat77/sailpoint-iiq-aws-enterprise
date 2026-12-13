@@ -21,3 +21,15 @@ variable "db_password" {
   sensitive   = true
   default     = "SailPointIIQ90Lab!"
 }
+
+variable "enable_enterprise_ha" {
+  description = "Toggle between low-cost single-node demo (false) and Multi-AZ enterprise scale-out (true)"
+  type        = bool
+  default     = false
+}
+
+variable "enterprise_golden_ami_id" {
+  description = "Pre-baked Packer Golden AMI ID for enterprise UI and Task ASGs"
+  type        = string
+  default     = "ami-064e9f551eeaee19a"
+}

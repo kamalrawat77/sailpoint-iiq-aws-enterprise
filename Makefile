@@ -1,4 +1,4 @@
-.PHONY: demo-up demo-down demo-stop demo-start demo-url
+.PHONY: demo-up demo-down demo-stop demo-start demo-url prod-validate prod-plan
 
 demo-up:
 	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform apply -var-file="environments/demo.tfvars" -auto-approve
@@ -15,3 +15,9 @@ demo-start:
 
 demo-url:
 	@INSTANCE_ID=$$(cat .iiq_instance_id); PUBLIC_IP=$$(aws ec2 describe-instances --region us-east-2 --instance-ids "$$INSTANCE_ID" --query "Reservations[0].Instances[0].PublicIpAddress" --output text); echo "IdentityIQ 9.0 UI URL: http://$$PUBLIC_IP:8080/identityiq"
+
+prod-validate:
+	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform validate
+
+prod-plan:
+	export PATH="$$HOME/bin:$$PATH" && terraform init && terraform plan -var-file="environments/enterprise.tfvars"

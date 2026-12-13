@@ -121,3 +121,40 @@ USERDATA
     EOT
   }
 }
+
+# ==============================================================================
+# ENTERPRISE MULTI-AZ SCALE-OUT BLUEPRINT (Enabled via environments/enterprise.tfvars)
+# ==============================================================================
+module "enterprise_network" {
+  count        = var.enable_enterprise_ha ? 1 : 0
+  source       = "./modules/network"
+  vpc_cidr     = "10.20.0.0/16"
+  azs          = ["${var.aws_region}a", "${var.aws_region}b"]
+  allowed_cidr = var.my_ip_cidr
+}
+
+module "enterprise_database" {
+  count                  = var.enable_enterprise_ha ? 1 : 0
+  source                 = "./modules/database"
+  isolated_db_subnet_ids = module.enterprise_network[0].isolated_db_subnet_ids
+  db_sg_id               = module.enterprise_network[0].db_sg_id
+  db_password            = var.db_password
+  db_instance_class      = "db.r6i.large"
+}
+
+module "enterprise_compute" {
+  count                     = var.enable_enterprise_ha ? 1 : 0
+  source                    = "./modules/compute"
+  vpc_id                    = module.enterprise_network[0].vpc_id
+  public_subnet_ids         = module.enterprise_network[0].public_subnet_ids
+  private_app_subnet_ids    = module.enterprise_network[0].private_app_subnet_ids
+  alb_sg_id                 = module.enterprise_network[0].alb_sg_id
+  app_sg_id                 = module.enterprise_network[0].app_sg_id
+  iam_instance_profile_name = aws_iam_instance_profile.iiq_profile.name
+  golden_ami_id             = var.enterprise_golden_ami_id
+  ui_instance_type          = "r6i.large"
+  task_instance_type        = "c6i.xlarge"
+  ui_min_size               = 2
+  ui_max_size               = 4
+  task_desired_capacity     = 2
+}
