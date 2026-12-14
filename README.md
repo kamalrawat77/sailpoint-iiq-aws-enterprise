@@ -101,4 +101,51 @@ make demo-up
 * **Retrieve active login URL:** `make demo-url`
 * **Full teardown ($0.00 ongoing cost):** `make demo-down`
 
-*(See [`RUNBOOK.md`](./RUNBOOK.md) for detailed verification steps, container memory tuning, and IdentityIQ 9.0 PostgreSQL 17 configuration notes.)*
+*(See [`RUNBOOK.md`](./RUNBOOK.md) for detailed verification steps, container memory tuning, and IdentityIQ 9.0 PostgreSQL
+
+
+
+
+# IdentityIQ 9.0 on AWS
+
+Parameterized Terraform blueprint for running SailPoint IdentityIQ 9.0 across a Free-Tier sandbox account (`ENV=dev`) and a Pay-As-You-Go account (`ENV=prod`) with separated web and batch nodes, PostgreSQL 17, keyless CyberArk Conjur secret injection, and two-source WAR overlays.
+
+## Flow
+
+```text
+GitHub (ssb XMLs + conjur policy + tfvars examples)
+        +
+Private S3 (base WAR, JDBC jar, builds/)
+        |
+        v
+dev: single m7i-flex.large VM (UI + task Tomcat 10.1, Conjur, Postgres 17)
+prod: 2-AZ VPC -> ALB -> UI & task ASGs -> RDS Postgres 17 + replica
+```
+
+## Highlights
+
+- **Two-account config**: Account IDs, subnet IDs, security group IDs, AMI IDs, and bucket names live in gitignored `environments/dev.tfvars` and `environments/prod.tfvars` copied from `.tfvars.example` templates.
+- **Role isolation**: `iiq-ui` serves browser logins on port `8080` with the scheduler turned off, while `iiq-task` runs background jobs with no public port.
+- **Keyless secrets**: `conjur/fetch-secret.py` signs an AWS STS caller-identity check using the EC2 instance profile, swaps it for a short-lived Conjur token under `authn-iam`, and injects `iiq/db/password` into `iiq.properties` at boot.
+- **Split WAR build**: Custom XMLs and property tokens stay in Git under `ssb/`, while base binaries stay in S3 under `base/`; building validates XML files, writes `sp.init-custom.xml`, and uploads the result to `builds/`.
+- **Zero-SSH shell**: Port `22` stays closed; shell checks go through Session Manager via `AmazonSSMManagedInstanceCore`.
+
+## Layout
+
+- `conjur/` — IAM authenticator policy and SigV4 secret fetcher.
+- `environments/` — Tracked `.tfvars.example` files and local gitignored `.tfvars` files.
+- `modules/` — Multi-AZ `network`, `database`, and `compute` modules enabled when `enable_enterprise_ha = true`.
+- `scripts/` — First-boot setup for Docker, PostgreSQL 17 schemas (`identityiq` and `identityiqah`), Conjur, and XML imports.
+- `ssb/` — Custom XML overlay, environment tokens, and WAR packager.
+
+## Commands
+
+- `make validate` — Syntax check across root and child modules (`$0.00`).
+- `make plan ENV=dev` or `ENV=prod` — Preview changes for the chosen account.
+- `make build-war ENV=dev` or `ENV=prod` — Validate custom XMLs and publish `builds/identityiq-9.0-<ENV>.war` to S3.
+- `make up ENV=dev` or `ENV=prod` — Deploy the target account profile.
+- `make stop` / `make start` / `make url` — Pause the dev VM overnight (`~$0.04` for 30 GB `gp3` EBS), resume in about 45 seconds, or print the login URL.
+- `make down ENV=dev` or `ENV=prod` — Remove managed resources and terminate matching EC2 nodes.
+
+See `RUNBOOK.md` for Session Manager checks and IdentityIQ 9.0 troubleshooting notes.
+17 configuration notes.)*
