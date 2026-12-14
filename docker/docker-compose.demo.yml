@@ -1,0 +1,73 @@
+services:
+  iiq-postgres:
+    image: postgres:17-alpine
+    container_name: iiq-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - iiq_pgdata:/var/lib/postgresql/data
+    mem_limit: 1024m
+    networks:
+      - iiq-net
+
+  iiq-conjur:
+    image: cyberark/conjur:latest
+    container_name: iiq-conjur
+    restart: unless-stopped
+    depends_on:
+      - iiq-postgres
+    command: server
+    environment:
+      - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD}@iiq-postgres:5432/conjur
+      - CONJUR_DATA_KEY=${CONJUR_DATA_KEY}
+      - CONJUR_AUTHENTICATORS=authn,authn-iam/aws-demo
+      - CONJUR_LOG_LEVEL=info
+    ports:
+      - "127.0.0.1:8088:80"
+    mem_limit: 768m
+    networks:
+      - iiq-net
+
+  iiq-ui:
+    image: tomcat:10.1-jdk21-temurin
+    container_name: iiq-ui
+    restart: unless-stopped
+    depends_on:
+      - iiq-postgres
+      - iiq-conjur
+    ports:
+      - "8080:8080"
+    environment:
+      - JAVA_OPTS=-Xms1024m -Xmx2300m -XX:+UseG1GC -Dsailpoint.server.name=iiq-ui-node -Diiq.scheduler.enabled=false
+    volumes:
+      - /opt/sailpoint/webapp:/usr/local/tomcat/webapps/identityiq
+      - /opt/sailpoint/shared:/opt/sailpoint/shared
+    mem_limit: 2800m
+    networks:
+      - iiq-net
+
+  iiq-task:
+    image: tomcat:10.1-jdk21-temurin
+    container_name: iiq-task
+    restart: unless-stopped
+    depends_on:
+      - iiq-postgres
+      - iiq-conjur
+    environment:
+      - JAVA_OPTS=-Xms1024m -Xmx2300m -XX:+UseG1GC -Dsailpoint.server.name=iiq-task-node -Diiq.scheduler.enabled=true
+    volumes:
+      - /opt/sailpoint/webapp:/usr/local/tomcat/webapps/identityiq
+      - /opt/sailpoint/shared:/opt/sailpoint/shared
+    mem_limit: 2800m
+    networks:
+      - iiq-net
+
+volumes:
+  iiq_pgdata:
+
+networks:
+  iiq-net:
+    driver: bridge
